@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>E-Claim TTM Cost Accounting Analytics 70</title>
+  <title>E-Claim TTM Cost Accounting Analytics</title>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   
@@ -522,7 +522,7 @@
 
   <script>
     // 🌟 URL ของ Google Apps Script (ตัวเดิมที่ใช้งานได้ชัวร์ๆ)
-    const GAS_URL = 'https://script.google.com/macros/s/AKfycbxeg781G44X_NV5lpAKoYHNkYz0h1B84LScFIVNZvAhn7N29mHfAiLpmzwBlz9CUpCYXg/exec';
+    const GAS_URL = 'https://script.google.com/macros/s/AKfycbwyWfO2LTHuo8UV4ln26Jecos3KKansPxXfXENk1YreDgiuXwPF8sFOCrfIQsLUNk3gRA/exec';
     
     let isAdmin = false;
     let pendingAction = null;
@@ -1409,10 +1409,7 @@
       const clone = targetEl.cloneNode(true);
       clone.style.margin = '0';
       clone.style.boxShadow = 'none';
-// --- เพิ่ม 3 บรรทัดนี้เพื่อแก้ปัญหาภาพจาง ---
-      clone.style.animation = 'none';
-      clone.style.opacity = '1';
-      clone.style.transform = 'none';
+
       // คัดลอกภาพกราฟจาก Canvas ต้นฉบับลงในตัวจำลอง
       const origCanvases = targetEl.querySelectorAll('canvas');
       const cloneCanvases = clone.querySelectorAll('canvas');
