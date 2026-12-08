@@ -450,18 +450,7 @@
           </div>
           <div class="table-responsive">
             <table id="advisor-table">
-              <thead>
-                <tr style="background:#f1f5f9;">
-                  <th>รายการยาสมุนไพร</th>
-                  <th style="text-align:right;">ต้นทุน/หน่วย (฿)</th>
-                  <th style="text-align:right; color:#059669;">ชดเชยเฉลี่ย UC (฿)</th>
-                  <th style="text-align:right; color:#0284c7;">ชดเชย สิทธิอื่น (฿)</th>
-                  <th style="text-align:center;">จ่ายจริงเฉลี่ย</th>
-                  <th style="text-align:center; color:#ef4444;">ห้ามเกิน (คุ้มทุน UC)</th>
-                  <th style="text-align:center; color:#8b5cf6;">แนะนำจ่าย (กำไร 30%)</th>
-                  <th>คำแนะนำ AI</th>
-                </tr>
-              </thead>
+              <thead id="advisor-thead"></thead>
               <tbody id="advisor-tbody"></tbody>
             </table>
           </div>
@@ -652,6 +641,7 @@
     let isAdmin = false;
     let pendingAction = null;
     let drugComboSortBy = 'tx'; // 'tx' หรือ 'comp'
+    let hasInitializedFund = false;
 
     let globalCubeData = [];
     let globalCostHistory = [];
@@ -825,7 +815,13 @@
       const fundSel = document.getElementById('fundPeriod');
       const prevFund = fundSel.value;
       fundSel.innerHTML = fHtml;
-      if (prevFund && Array.from(fundSel.options).some(o => o.value === prevFund)) fundSel.value = prevFund;
+      if (!hasInitializedFund) {
+        const ucOpt = Array.from(fundSel.options).find(o => o.value.includes('UC'));
+        if (ucOpt) fundSel.value = ucOpt.value;
+        hasInitializedFund = true;
+      } else if (prevFund && Array.from(fundSel.options).some(o => o.value === prevFund)) {
+        fundSel.value = prevFund;
+      }
 
       // Populate Cost Master Dropdowns
       const costSel = document.getElementById('costDrugSelect');
@@ -987,8 +983,9 @@
       document.getElementById('drilldown-box').classList.remove('show');
       document.querySelectorAll('.dash-card').forEach(c => c.classList.remove('card-active'));
 
-      // Render Smart Advisor & AI Insight
-      const advisorAlerts = renderReimbursementAndAIAdvisor(dateOnlyFiltered);
+      // Render Smart Advisor & AI Insight (แสดงตามสิทธิที่กรอง)
+      const currentFundVal = document.getElementById('fundPeriod').value;
+      const advisorAlerts = renderReimbursementAndAIAdvisor(filtered, currentFundVal);
       generateAIInsight(totalNetProfit, totalCompAll, c1.tx + c2.tx + c3.tx, drugProfitMap, drugLossMap, advisorAlerts);
 
       // Render Charts
@@ -1007,15 +1004,46 @@
     }
 
     // ================= SMART AI ADVISOR & UC vs OTHER FUND =================
-    function renderReimbursementAndAIAdvisor(data) {
+    function renderReimbursementAndAIAdvisor(data, fundVal) {
+      const isAllFunds = (fundVal === 'ALL');
+      const isUcOnly = String(fundVal).includes('UC');
+      const fundLabel = isUcOnly ? 'UC' : (fundVal === 'CS_ALL' ? 'เบิกตรง' : fundVal);
+
+      // ปรับหัวตารางตามสิทธิที่กรอง
+      const thead = document.getElementById('advisor-thead');
+      if (isAllFunds) {
+        thead.innerHTML = `<tr style="background:#f1f5f9;">
+          <th>รายการยาสมุนไพร</th>
+          <th style="text-align:right;">ต้นทุน/หน่วย (฿)</th>
+          <th style="text-align:right; color:#059669;">ชดเชยเฉลี่ย UC (฿)</th>
+          <th style="text-align:right; color:#0284c7;">ชดเชย สิทธิอื่น (฿)</th>
+          <th style="text-align:center;">จ่ายจริงเฉลี่ย</th>
+          <th style="text-align:center; color:#ef4444;">ห้ามเกิน (คุ้มทุน UC)</th>
+          <th style="text-align:center; color:#8b5cf6;">แนะนำจ่าย (กำไร 30%)</th>
+          <th>คำแนะนำ AI</th>
+        </tr>`;
+      } else {
+        thead.innerHTML = `<tr style="background:#f1f5f9;">
+          <th>รายการยาสมุนไพร</th>
+          <th style="text-align:right;">ต้นทุน/หน่วย (฿)</th>
+          <th style="text-align:right; color:${isUcOnly ? '#059669' : '#0284c7'};">ชดเชยเฉลี่ย ${fundLabel} (฿)</th>
+          <th style="text-align:center;">จ่ายจริงเฉลี่ย</th>
+          <th style="text-align:center; color:#ef4444;">ห้ามเกิน (คุ้มทุน)</th>
+          <th style="text-align:center; color:#8b5cf6;">แนะนำจ่าย (กำไร 30%)</th>
+          <th>คำแนะนำ AI</th>
+        </tr>`;
+      }
+
       const map = {};
       data.forEach(d => {
+        if ((!d.tmt || d.tmt === '-') && (!d.drug || d.drug === 'ไม่ทราบชื่อยา')) return;
         const drug = d.drug || 'ไม่ทราบชื่อยา';
         if (!map[drug]) {
           map[drug] = {
             tmt: d.tmt,
             ucCompSum: 0, ucCompTx: 0,
             otherCompSum: 0, otherCompTx: 0,
+            allCompSum: 0, allCompTx: 0,
             totalQty: 0, totalTx: 0, totalCost: 0
           };
         }
@@ -1030,6 +1058,7 @@
         m.totalCost += cost;
 
         if (comp > 0) {
+          m.allCompSum += comp; m.allCompTx += tx;
           if (String(d.fund).includes('UC')) {
             m.ucCompSum += comp; m.ucCompTx += tx;
           } else {
@@ -1049,40 +1078,55 @@
           const unitCost = m.totalQty > 0 ? (m.totalCost / m.totalQty) : 0;
           const avgUcComp = m.ucCompTx > 0 ? (m.ucCompSum / m.ucCompTx) : 0;
           const avgOtherComp = m.otherCompTx > 0 ? (m.otherCompSum / m.otherCompTx) : 0;
+          const avgSelectedComp = isAllFunds ? avgUcComp : (m.allCompTx > 0 ? (m.allCompSum / m.allCompTx) : 0);
           const avgQty = m.totalTx > 0 ? (m.totalQty / m.totalTx) : 0;
 
-          let breakEven = '-', target30 = '-', adviceHtml = '<span style="color:#94a3b8;">รอข้อมูลต้นทุน/UC</span>';
+          let breakEven = '-', target30 = '-', adviceHtml = `<span style="color:#94a3b8;">รอข้อมูลต้นทุน/${fundLabel}</span>`;
 
-          if (avgUcComp > 0 && unitCost > 0) {
-            const beQty = Math.floor(avgUcComp / unitCost);
-            const t30Qty = Math.floor((avgUcComp * 0.70) / unitCost);
+          if (avgSelectedComp > 0 && unitCost > 0) {
+            const beQty = Math.floor(avgSelectedComp / unitCost);
+            const t30Qty = Math.floor((avgSelectedComp * 0.70) / unitCost);
+            const safeT30 = Math.max(1, t30Qty);
             breakEven = `${beQty.toLocaleString()} หน่วย`;
-            target30 = `${Math.max(1, t30Qty).toLocaleString()} หน่วย`;
+            target30 = `${safeT30.toLocaleString()} หน่วย`;
 
-            if (avgQty > beQty) {
-              adviceHtml = `<span class="status-badge status-c3">🔴 จ่ายเกินคุ้มทุน (คุม ≤ ${Math.max(1, t30Qty)})</span>`;
-              criticalAlerts.push(`<b>${drug}</b> (จ่ายเฉลี่ย ${avgQty.toFixed(1)} หน่วย เกินจุดคุ้มทุน ${beQty} หน่วย → แนะนำลด Default ≤ ${Math.max(1, t30Qty)} หน่วย เพื่อกำไร 30%)`);
-            } else if (avgQty > t30Qty && t30Qty >= 1) {
+            if (avgQty > beQty + 0.05) {
+              adviceHtml = `<span class="status-badge status-c3">🔴 จ่ายเกินคุ้มทุน (คุม ≤ ${safeT30})</span>`;
+              criticalAlerts.push(`<b>${drug}</b> (จ่ายเฉลี่ย ${avgQty.toFixed(1)} หน่วย เกินจุดคุ้มทุน ${beQty} หน่วย → แนะนำลด Default ≤ ${safeT30} หน่วย เพื่อกำไร 30%)`);
+            } else if (avgQty > t30Qty + 0.05 && t30Qty >= 1) {
               adviceHtml = `<span class="status-badge status-c2">🟡 กำไร < 30% (แนะนำ ≤ ${t30Qty})</span>`;
               warnAlerts.push(`<b>${drug}</b> (จ่ายเฉลี่ย ${avgQty.toFixed(1)} หน่วย แนะนำ ≤ ${t30Qty} หน่วย)`);
             } else {
               adviceHtml = `<span class="status-badge status-c1">🟢 กำไรดี (≥ 30%)</span>`;
             }
-          } else if (avgUcComp === 0 && m.totalTx >= 5) {
-            adviceHtml = `<span class="status-badge status-c3">⚠️ UC ไม่ชดเชย/นอกบัญชี</span>`;
+          } else if (avgSelectedComp === 0 && m.totalTx >= 5) {
+            adviceHtml = `<span class="status-badge status-c3">⚠️ ${fundLabel} ไม่ชดเชย/นอกบัญชี</span>`;
           }
 
-          tbody.innerHTML += `
-            <tr>
-              <td class="drug-name">${drug} <div style="font-size:11px; color:#94a3b8; font-weight:500;">TMT: ${m.tmt || '-'} | ${m.totalTx.toLocaleString()} ครั้ง</div></td>
-              <td class="money-cell">${unitCost > 0 ? unitCost.toFixed(2) : '-'}</td>
-              <td class="money-cell text-green">${avgUcComp > 0 ? avgUcComp.toFixed(2) : '-'}</td>
-              <td class="money-cell text-blue">${avgOtherComp > 0 ? avgOtherComp.toFixed(2) : '-'}</td>
-              <td style="text-align:center; font-weight:700;">${avgQty.toFixed(1)}</td>
-              <td style="text-align:center; font-weight:800; color:#ef4444;">${breakEven}</td>
-              <td style="text-align:center; font-weight:800; color:#8b5cf6;">${target30}</td>
-              <td>${adviceHtml}</td>
-            </tr>`;
+          if (isAllFunds) {
+            tbody.innerHTML += `
+              <tr>
+                <td class="drug-name">${drug} <div style="font-size:11px; color:#94a3b8; font-weight:500;">TMT: ${m.tmt || '-'} | ${m.totalTx.toLocaleString()} ครั้ง</div></td>
+                <td class="money-cell">${unitCost > 0 ? unitCost.toFixed(2) : '-'}</td>
+                <td class="money-cell text-green">${avgUcComp > 0 ? avgUcComp.toFixed(2) : '-'}</td>
+                <td class="money-cell text-blue">${avgOtherComp > 0 ? avgOtherComp.toFixed(2) : '-'}</td>
+                <td style="text-align:center; font-weight:700;">${avgQty.toFixed(1)}</td>
+                <td style="text-align:center; font-weight:800; color:#ef4444;">${breakEven}</td>
+                <td style="text-align:center; font-weight:800; color:#8b5cf6;">${target30}</td>
+                <td>${adviceHtml}</td>
+              </tr>`;
+          } else {
+            tbody.innerHTML += `
+              <tr>
+                <td class="drug-name">${drug} <div style="font-size:11px; color:#94a3b8; font-weight:500;">TMT: ${m.tmt || '-'} | ${m.totalTx.toLocaleString()} ครั้ง</div></td>
+                <td class="money-cell">${unitCost > 0 ? unitCost.toFixed(2) : '-'}</td>
+                <td class="money-cell ${isUcOnly ? 'text-green' : 'text-blue'}">${avgSelectedComp > 0 ? avgSelectedComp.toFixed(2) : '-'}</td>
+                <td style="text-align:center; font-weight:700;">${avgQty.toFixed(1)}</td>
+                <td style="text-align:center; font-weight:800; color:#ef4444;">${breakEven}</td>
+                <td style="text-align:center; font-weight:800; color:#8b5cf6;">${target30}</td>
+                <td>${adviceHtml}</td>
+              </tr>`;
+          }
         });
 
       return { criticalAlerts, warnAlerts };
